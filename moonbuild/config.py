@@ -107,4 +107,10 @@ def get_cmake_env(config: BuildConfig) -> dict[str, str]:
     if ispc_bin.exists():
         env["ISPC"] = str(ispc_bin)
 
+    # Prevent cmake from finding our venv Python or Homebrew Python.
+    # MoonRay's deps were built against Xcode's Python 3.9; using any
+    # other Python version breaks the Boost.Python bindings.
+    env.pop("VIRTUAL_ENV", None)
+    env.pop("PYTHONHOME", None)
+
     return env

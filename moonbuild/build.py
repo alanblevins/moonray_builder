@@ -43,6 +43,18 @@ def configure_moonray(config: BuildConfig) -> None:
         f"-DCMAKE_PREFIX_PATH={prefix_path}",
     ]
 
+    # Point cmake at Xcode's Python 3.9 — MoonRay's Boost.Python was
+    # built against it, and PyEval_CallMethod was removed in Python 3.13.
+    xcode_python = (
+        Path(config.xcode_path)
+        / "Contents/Developer/Library/Frameworks"
+        / "Python3.framework/Versions/3.9/bin/python3.9"
+    )
+    if xcode_python.exists():
+        cmd.append(f"-DPython3_EXECUTABLE={xcode_python}")
+    else:
+        ui.show_warning(f"Xcode Python 3.9 not found at {xcode_python} — cmake may pick up the wrong Python")
+
     if config.with_houdini:
         cmd += ["-DMOONRAY_USE_HOUDINI=TRUE"]
 
