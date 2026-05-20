@@ -11,6 +11,15 @@ from . import ui
 from .system_check import run_system_check
 
 
+def _ensure_symlink(link: Path, target: Path) -> None:
+    """Create link -> target if it doesn't already exist."""
+    if link.exists() or link.is_symlink():
+        return
+    if not target.exists():
+        return  # source not cloned yet — skip silently
+    link.symlink_to(target)
+
+
 def _make_default_config() -> BuildConfig:
     return BuildConfig()
 
@@ -71,6 +80,14 @@ def _run_build(config: BuildConfig, mode: str, clean_dep_build: bool = False) ->
     for d in [config.deps_build_dir, config.build_dir, config.deps_install_dir, config.source_dir.parent]:
         d.mkdir(parents=True, exist_ok=True)
 
+    # Create symlinks expected by CMake presets:
+    #   base/openmoonray  -> source/openmoonray   (so ${sourceParentDir} == base)
+    #   base/building     -> source/openmoonray/building  (for deps cmake)
+    _ensure_symlink(config.cmake_source_dir, config.source_dir)
+    _ensure_symlink(config.base / "building", config.source_dir / "building")
+
+    did_moonray_build = False
+
     try:
         if mode == "clean":
             ui.show_phase("Clean")
@@ -81,6 +98,7 @@ def _run_build(config: BuildConfig, mode: str, clean_dep_build: bool = False) ->
         if mode == "quick":
             # Just rebuild MoonRay, no configure
             build_moonray(config)
+            did_moonray_build = True
 
         elif mode == "deps":
             build_deps(config)
@@ -88,6 +106,7 @@ def _run_build(config: BuildConfig, mode: str, clean_dep_build: bool = False) ->
         elif mode == "moonray":
             configure_moonray(config)
             build_moonray(config)
+            did_moonray_build = True
 
         else:
             # full or clean (after cleaning)
@@ -98,8 +117,10 @@ def _run_build(config: BuildConfig, mode: str, clean_dep_build: bool = False) ->
                 ui.show_success("Dependencies already built — skipping. (Use 'Clean Build' to rebuild them.)")
             configure_moonray(config)
             build_moonray(config)
+            did_moonray_build = True
 
-        run_post_build_setup(config)
+        if did_moonray_build:
+            run_post_build_setup(config)
 
     except BuildError as err:
         ui.show_build_error(err)
@@ -156,6 +177,11 @@ def main() -> None:
         return
 
     # --- Interactive flow ---
+    if not sys.stdin.isatty():
+        print("moonbuild requires an interactive terminal. Run it directly in Terminal or iTerm2.")
+        print("For scripted use, try: moonbuild --non-interactive --mode <mode>")
+        sys.exit(1)
+
     ui.show_header()
 
     # System check

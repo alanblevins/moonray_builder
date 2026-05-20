@@ -163,9 +163,10 @@ def check_disk_space(path: Path, min_gb: float = 60.0) -> tuple[float, bool]:
 
 
 def check_directory_structure(config: BuildConfig) -> tuple[bool, list[str]]:
+    # build/ and the symlinks (openmoonray, building) are created automatically.
+    # Only flag directories the user must create manually.
     required = [
         config.base / "installs",
-        config.base / "build",
         config.base / "build-deps",
         config.base / "source",
     ]

@@ -11,16 +11,10 @@ from . import ui
 
 
 def clean_moonray(config: BuildConfig) -> None:
-    # CMake presets put their build trees inside the build_dir
-    preset_build = config.build_dir / config.preset_name
-    if preset_build.exists():
-        ui.console.print(f"  Removing [cyan]{preset_build}[/cyan]...")
-        shutil.rmtree(preset_build)
-    else:
-        # Fallback: remove the whole build dir if preset subdir not found
-        if config.build_dir.exists():
-            ui.console.print(f"  Removing [cyan]{config.build_dir}[/cyan]...")
-            shutil.rmtree(config.build_dir)
+    # The preset's binaryDir is $env{BUILD_DIR} = base/build (not a per-preset subdir).
+    if config.build_dir.exists():
+        ui.console.print(f"  Removing [cyan]{config.build_dir}[/cyan]...")
+        shutil.rmtree(config.build_dir)
 
 
 def configure_moonray(config: BuildConfig) -> None:
@@ -35,7 +29,7 @@ def configure_moonray(config: BuildConfig) -> None:
         run_checked(
             ["cmake", "--preset", config.preset_name],
             env=env,
-            cwd=config.source_dir,
+            cwd=config.cmake_source_dir,
             log_file=config.log_file,
         )
         progress.update(task, description="cmake configure — done")
@@ -64,9 +58,9 @@ def build_moonray(config: BuildConfig) -> None:
                 progress.update(task, description=f"[dim]{short[:60]}[/dim]")
 
         run_checked(
-            ["cmake", "--build", "--preset", config.preset_name, "--target", "install"],
+            ["cmake", "--build", "--preset", config.preset_name],
             env=env,
-            cwd=config.source_dir,
+            cwd=config.cmake_source_dir,
             on_line=on_line,
             log_file=config.log_file,
         )

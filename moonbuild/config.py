@@ -42,7 +42,16 @@ class BuildConfig:
 
     @property
     def source_dir(self) -> Path:
+        """Real checkout location — used for source existence checks."""
         return self.base / "source" / "openmoonray"
+
+    @property
+    def cmake_source_dir(self) -> Path:
+        """Symlink location used as cwd when running cmake presets.
+        CMake resolves ${sourceParentDir} from this path, so it must be
+        the symlink at base/openmoonray (not the real source/openmoonray path),
+        so that ${sourceParentDir} == base (i.e. /Applications/MoonRay)."""
+        return self.base / "openmoonray"
 
     @property
     def deps_marker(self) -> Path:
