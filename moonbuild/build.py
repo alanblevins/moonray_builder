@@ -17,6 +17,41 @@ def clean_moonray(config: BuildConfig) -> None:
         shutil.rmtree(config.build_dir)
 
 
+def _python39_cmake_args(xcode_path: str) -> list[str]:
+    """
+    Return cmake -D flags that lock Python to Xcode's Python 3.9 framework.
+
+    MoonRay's deps (Boost.Python, USD) were built against Python 3.9.
+    PyEval_CallMethod was removed in Python 3.13, so compiling against
+    Python 3.14 (Homebrew or our venv) breaks the scene_rdl2 bindings.
+
+    Setting all three components (executable, include, library) and
+    FIND_STRATEGY=LOCATION prevents cmake/USD from wandering to a newer
+    Python even when VIRTUAL_ENV or Homebrew paths are visible.
+    """
+    py_base = (
+        Path(xcode_path)
+        / "Contents/Developer/Library/Frameworks"
+        / "Python3.framework/Versions/3.9"
+    )
+    py_exe = py_base / "bin" / "python3.9"
+    py_inc = py_base / "Headers"
+    py_lib = py_base / "lib" / "libpython3.9.dylib"
+
+    if not py_exe.exists():
+        return []   # caller will warn
+
+    return [
+        f"-DPython3_EXECUTABLE:FILEPATH={py_exe}",
+        f"-DPython3_INCLUDE_DIR:PATH={py_inc}",
+        f"-DPython3_LIBRARY:FILEPATH={py_lib}",
+        "-DPython3_FIND_STRATEGY=LOCATION",
+        f"-DPython_EXECUTABLE:FILEPATH={py_exe}",   # some sub-packages use Python not Python3
+        f"-DPython_INCLUDE_DIR:PATH={py_inc}",
+        f"-DPython_LIBRARY:FILEPATH={py_lib}",
+    ]
+
+
 def configure_moonray(config: BuildConfig) -> None:
     """
     Run cmake configure directly — no --preset.
@@ -30,8 +65,20 @@ def configure_moonray(config: BuildConfig) -> None:
     env = get_cmake_env(config)
     config.build_dir.mkdir(parents=True, exist_ok=True)
 
+    # Wipe the cmake cache so stale Python 3.14 (or other) entries don't
+    # override our explicit -D flags on subsequent configure runs.
+    cmake_cache = config.build_dir / "CMakeCache.txt"
+    if cmake_cache.exists():
+        cmake_cache.unlink()
+
     deps_root = str(config.deps_install_dir)
-    prefix_path = deps_root
+
+    python_args = _python39_cmake_args(config.xcode_path)
+    if not python_args:
+        ui.show_warning(
+            f"Xcode Python 3.9 not found under {config.xcode_path} — "
+            "cmake may pick up a newer Python and break Boost.Python bindings"
+        )
 
     cmd = [
         "cmake",
@@ -40,20 +87,8 @@ def configure_moonray(config: BuildConfig) -> None:
         "-B", str(config.build_dir),
         f"-DCMAKE_BUILD_TYPE={config.build_type}",
         f"-DCMAKE_INSTALL_PREFIX={config.install_prefix}",
-        f"-DCMAKE_PREFIX_PATH={prefix_path}",
-    ]
-
-    # Point cmake at Xcode's Python 3.9 — MoonRay's Boost.Python was
-    # built against it, and PyEval_CallMethod was removed in Python 3.13.
-    xcode_python = (
-        Path(config.xcode_path)
-        / "Contents/Developer/Library/Frameworks"
-        / "Python3.framework/Versions/3.9/bin/python3.9"
-    )
-    if xcode_python.exists():
-        cmd.append(f"-DPython3_EXECUTABLE={xcode_python}")
-    else:
-        ui.show_warning(f"Xcode Python 3.9 not found at {xcode_python} — cmake may pick up the wrong Python")
+        f"-DCMAKE_PREFIX_PATH={deps_root}",
+    ] + python_args
 
     if config.with_houdini:
         cmd += ["-DMOONRAY_USE_HOUDINI=TRUE"]
