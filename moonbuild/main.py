@@ -11,15 +11,6 @@ from . import ui
 from .system_check import run_system_check
 
 
-def _ensure_symlink(link: Path, target: Path) -> None:
-    """Create link -> target if it doesn't already exist."""
-    if link.exists() or link.is_symlink():
-        return
-    if not target.exists():
-        return  # source not cloned yet — skip silently
-    link.symlink_to(target)
-
-
 def _make_default_config() -> BuildConfig:
     return BuildConfig()
 
@@ -79,12 +70,6 @@ def _run_build(config: BuildConfig, mode: str, clean_dep_build: bool = False) ->
     # Create directory structure if needed
     for d in [config.deps_build_dir, config.build_dir, config.deps_install_dir, config.source_dir.parent]:
         d.mkdir(parents=True, exist_ok=True)
-
-    # Create symlinks expected by CMake presets:
-    #   base/openmoonray  -> source/openmoonray   (so ${sourceParentDir} == base)
-    #   base/building     -> source/openmoonray/building  (for deps cmake)
-    _ensure_symlink(config.cmake_source_dir, config.source_dir)
-    _ensure_symlink(config.base / "building", config.source_dir / "building")
 
     did_moonray_build = False
 

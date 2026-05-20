@@ -46,14 +46,6 @@ class BuildConfig:
         return self.base / "source" / "openmoonray"
 
     @property
-    def cmake_source_dir(self) -> Path:
-        """Symlink location used as cwd when running cmake presets.
-        CMake resolves ${sourceParentDir} from this path, so it must be
-        the symlink at base/openmoonray (not the real source/openmoonray path),
-        so that ${sourceParentDir} == base (i.e. /Applications/MoonRay)."""
-        return self.base / "openmoonray"
-
-    @property
     def deps_marker(self) -> Path:
         return self.deps_build_dir / ".deps_complete"
 
@@ -78,29 +70,41 @@ def load_config() -> Optional[BuildConfig]:
 
 
 def get_cmake_env(config: BuildConfig) -> dict[str, str]:
+    """
+    Build the subprocess environment for all cmake invocations.
+
+    We bypass --preset for the MoonRay configure/build steps because CMake
+    resolves symlinks when computing ${sourceDir}, making ${sourceParentDir}
+    point to source/ instead of the MoonRay root — causing preset environment
+    variables to expand to the wrong paths. By setting everything here and
+    calling cmake directly (no --preset), our values are never overridden.
+    """
     env = os.environ.copy()
     deps_root = str(config.deps_install_dir)
-    build_dir = str(config.build_dir)
 
     env["DEVELOPER_DIR"] = config.xcode_path
     env["DEPS_ROOT"] = deps_root
-    env["BUILD_DIR"] = build_dir
+    env["BUILD_DIR"] = str(config.build_dir)
 
-    # Match variable names expected by CMakeMacOSPresets.json
+    # All env vars from CMakeMacOSPresets.json macos-environment, with correct paths
     env["Boost_ROOT"] = deps_root
+    env["Libuuid_ROOT"] = deps_root
+    env["CppUnit_ROOT"] = deps_root
+    env["JsonCpp_ROOT"] = deps_root
+    env["Libcurl_ROOT"] = deps_root
     env["Log4cplus_ROOT"] = deps_root
     env["LUA_DIR"] = deps_root
+    env["OpenSubDiv_ROOT"] = deps_root
     env["OpenVDB_ROOT"] = deps_root
+    env["OPTIX_ROOT"] = f"{deps_root}/optix"
+    env["PXR_USD_LOCATION"] = deps_root
+    env["PXR_INCLUDE_DIRS"] = f"{deps_root}/include"
     env["Random123_ROOT"] = deps_root
     env["ZLIB_ROOT"] = deps_root
-    env["PXR_USD_LOCATION"] = deps_root
+    env["OIIO_PYTHON"] = f"{deps_root}/lib/python3.9/site-packages"
 
-    # ISPC binary path
     ispc_bin = Path(deps_root) / "bin" / "ispc"
     if ispc_bin.exists():
         env["ISPC"] = str(ispc_bin)
-
-    # Suppress Homebrew interference (as done in OMR_Platform.cmake)
-    env["CMAKE_IGNORE_PATH"] = "/opt/homebrew"
 
     return env
